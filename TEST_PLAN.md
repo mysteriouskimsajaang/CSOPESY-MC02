@@ -1,6 +1,6 @@
 # CSOPESY MO2 — Black-box demonstration checklist
 
-**Before every quiz item:** put the instructor's values in `config.txt` **before** launching. Compile once; never recompile during the quiz. Replace the placeholder names in the PowerPoint and README.
+**Before every test:** put the test's values in `config.txt` before launching. The program is compiled once; only `config.txt` changes between tests.
 
 | # | Test | What to type / observe | Expected result |
 |---|------|------------------------|-----------------|

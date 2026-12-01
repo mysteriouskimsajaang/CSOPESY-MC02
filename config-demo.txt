@@ -1,0 +1,12 @@
+# Small processes and tight memory: shows page faults and backing-store traffic quickly
+num-cpu 4
+scheduler "rr"
+quantum-cycles 5
+batch-process-freq 10
+min-ins 30
+max-ins 60
+delays-per-exec 0
+max-overall-mem 1024
+mem-per-frame 64
+min-mem-per-proc 256
+max-mem-per-proc 1024

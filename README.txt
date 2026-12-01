@@ -27,9 +27,10 @@ WHAT IS PROVIDED
   build.sh / build.bat   Linux-macOS / Windows (MinGW g++) build scripts
   tests/scheduler_tests.cpp  Automated unit tests (no external framework)
   tests/cli_smoke_test.py    End-to-end CLI test (writes DEMO_TRANSCRIPT.txt)
-  TEST_PLAN.md           Checklist for the video demonstration
-  Technical_Report.pptx  Technical report (fill in group details)
-  scripts/build_presentation.js  Source of the PPT (pptxgenjs)
+  TEST_PLAN.md           Checklist of test cases
+  scripts/build_presentation.js  Generates the technical report slides (pptxgenjs);
+                         uses the screenshots in report_images/
+  The technical report (PPT) is submitted separately.
 
 BUILDING AND RUNNING
 --------------------
@@ -193,8 +194,3 @@ the last-byte edge case), uninitialized READ = 0, the 32-variable symbol-table
 limit, eviction with 2 frames and with 1 frame, backing-store writing, parser
 errors and the 50-instruction limit, FCFS, RR, SLEEP, delays, multi-core,
 generator, reports and lazy huge programs.
-
-SUBMISSION REMINDERS
---------------------
-SOURCE + README + PPT are prepared here. Record the MP4 evidence during the
-actual quiz cases.
