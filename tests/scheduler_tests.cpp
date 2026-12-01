@@ -36,7 +36,9 @@ void writeFile(const char* path, const std::string& text) { std::ofstream f(path
 
 void testConfig() {
     Config cfg; std::string error;
-    assert(Config::load("config-demo.txt", cfg, error));
+    // Small, tight-memory configuration used by these tests.
+    writeFile("test-config.tmp", "num-cpu 4\nscheduler \"rr\"\nquantum-cycles 5\nbatch-process-freq 10\nmin-ins 30\nmax-ins 60\ndelays-per-exec 0\nmax-overall-mem 1024\nmem-per-frame 64\nmin-mem-per-proc 256\nmax-mem-per-proc 1024\n");
+    assert(Config::load("test-config.tmp", cfg, error));
     assert(cfg.numCpu == 4 && cfg.algorithm == "rr" && cfg.minInstructions == 30);
     assert(cfg.maxOverallMem == 1024 && cfg.memPerFrame == 64);
     const std::string good =

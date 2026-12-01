@@ -17,13 +17,13 @@
 | 11 | Symbol table limit | 33+ DECLAREs in one process | Only 32 variables kept; extra declarations ignored |
 | 12 | process-smi (main menu) | `scheduler-start`, wait, `process-smi` | CPU-Util, Memory Usage X/Y, Memory Util %, processes holding memory |
 | 13 | vmstat | `vmstat` (repeat a few times) | total/used/free memory, idle/active/total CPU ticks, paged in/out increasing |
-| 14 | Paging / backing store | Use `config-demo.txt`; open `csopesy-backing-store.txt` while running | Paged-out pages listed; `num paged out` > 0 |
+| 14 | Paging / backing store | Use a small `max-overall-mem` (for example 1024 with 64-byte frames); open `csopesy-backing-store.txt` while running | Paged-out pages listed; `num paged out` > 0 |
 | 15 | MO1 features | `screen -ls`, `scheduler-stop`, `report-util`, `screen -r` finished process | Same as MO1 (`Process <name> not found.` for finished) |
 | 16 | FCFS / RR | Switch `scheduler`, restart | Same scheduling behavior as MO1, now with paging |
 
 ## Fast interactive demonstration
 
-1. Copy `config-demo.txt` over `config.txt` (tight memory, so paging is visible).
+1. Set a small `max-overall-mem` in `config.txt` (for example 1024 with `mem-per-frame 64`), so paging is visible.
 2. Run `./csopesy` (`csopesy.exe` on Windows) and type `initialize`.
 3. Run test #6, then `exit`; run test #7, `exit`, then `screen -r process2` (test #8).
 4. `scheduler-start`, wait a few seconds, `process-smi`, `vmstat`.

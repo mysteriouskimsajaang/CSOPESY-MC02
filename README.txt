@@ -21,8 +21,6 @@ WHAT IS PROVIDED
   src/memory.hpp/.cpp    Demand-paging memory manager and backing store (NEW in MO2)
   src/compat.hpp         Thread/mutex portability (falls back to Win32 API on old MinGW)
   config.txt             Default configuration (MO1 + MO2 parameters)
-  config-demo.txt        Small/tight memory: shows paging quickly
-  config-fcfs.txt        FCFS demonstration
   CMakeLists.txt         Optional cross-platform CMake build
   build.sh / build.bat   Linux-macOS / Windows (MinGW g++) build scripts
   tests/scheduler_tests.cpp  Automated unit tests (no external framework)
@@ -185,7 +183,7 @@ time) and FOR loops run in place with a small stack, so even min/max-ins of
 TESTING
 -------
   g++ -std=c++17 -O2 -Wall -Wextra -pthread tests/scheduler_tests.cpp src/scheduler.cpp src/memory.cpp -Isrc -o scheduler_tests
-  ./scheduler_tests          (run from the project folder: it reads config-demo.txt)
+  ./scheduler_tests
   python3 tests/cli_smoke_test.py   (after building csopesy)
 
 Tests cover config validation (incl. memory keys and 2^32 limits), memory
