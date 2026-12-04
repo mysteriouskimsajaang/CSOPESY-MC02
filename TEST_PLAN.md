@@ -9,7 +9,7 @@
 | 3 | Config errors | Remove `mem-per-frame` or set it to `100` | Clear error, emulator keeps running |
 | 4 | Memory size check | `screen -s a 100`, `screen -s a 32`, `screen -s a 131072` | `invalid memory allocation` |
 | 5 | Manual creation | `screen -s alpha 1024` then `process-smi` | Attached; memory, pages and page faults shown |
-| 6 | User program | `screen -c process2 4096 "DECLARE varA 10; DECLARE varB 5; ADD varA varA varB; WRITE 0x500 varA; READ varC 0x500; PRINT(\"Result: \" + varC)"` then `process-smi` | Log line `"Result: 15"`, then `Finished!` |
+| 6 | User program | With `max-overall-mem` of at least 4096: `screen -c process2 4096 "DECLARE varA 10; DECLARE varB 5; ADD varA varA varB; WRITE 0x500 varA; READ varC 0x500; PRINT(\"Result: \" + varC)"` then `process-smi` | Log line `"Result: 15"`, then `Finished!` |
 | 7 | Access violation | Same program with memory `256` | Process crashes (0x500 ≥ 256) |
 | 8 | screen -r on crash | `screen -r process2` (from #7) | `Process process2 shut down due to memory access violation error that occurred at HH:MM:SS. 0x500 invalid.` |
 | 9 | Instruction count | `screen -c x 256 ""` or 51 instructions | `invalid command` |
@@ -23,7 +23,7 @@
 
 ## Fast interactive demonstration
 
-1. Set a small `max-overall-mem` in `config.txt` (for example 1024 with `mem-per-frame 64`), so paging is visible.
+1. Set a small `max-overall-mem` in `config.txt` (for example 4096 with `mem-per-frame 64`), so paging is visible. A process larger than `max-overall-mem` never runs.
 2. Run `./csopesy` (`csopesy.exe` on Windows) and type `initialize`.
 3. Run test #6, then `exit`; run test #7, `exit`, then `screen -r process2` (test #8).
 4. `scheduler-start`, wait a few seconds, `process-smi`, `vmstat`.

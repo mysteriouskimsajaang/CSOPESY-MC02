@@ -44,6 +44,8 @@ public:
     // Frees all frames and backing-store pages of a finished process.
     void release(Process& process);
     std::size_t residentPages(const Process& process) const;
+    // Number of physical frames that no process is using right now.
+    std::size_t freeFrameCount() const { return freeFrames_.size(); }
     // True if the process can get at least one frame right now: it already holds one,
     // a frame is free, or a frame can be taken from a process that is not on a CPU core.
     bool canObtainFrame(const Process& process) const;

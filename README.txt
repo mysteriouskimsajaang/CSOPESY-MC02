@@ -64,10 +64,10 @@ CONFIG.TXT (SPACE-SEPARATED, ALL KEYS REQUIRED)
   min-ins 1000              [1, 2^32]
   max-ins 2000              [1, 2^32]
   delays-per-exec 0         [0, 2^32] (delay-per-exec is accepted as the same key)
-  max-overall-mem 16384     power of 2 in [64, 65536]  total physical memory
-  mem-per-frame 64          power of 2 in [64, 65536]  frame size = page size
-  min-mem-per-proc 4096     power of 2 in [64, 65536]  for scheduler-start processes
-  max-mem-per-proc 4096     power of 2 in [64, 65536]
+  max-overall-mem 16384     power of 2 in [2, 65536]   total physical memory
+  mem-per-frame 64          power of 2 in [2, 65536]   frame size = page size
+  min-mem-per-proc 4096     power of 2 in [2, 65536]   for scheduler-start processes
+  max-mem-per-proc 4096     power of 2 in [2, 65536]
 
 Number of frames = max-overall-mem / mem-per-frame.
 Extra checks: min-ins <= max-ins, mem-per-frame <= max-overall-mem,
@@ -82,6 +82,8 @@ Main menu (before initialize, only initialize and exit are accepted):
   screen -c <name> [mem] "<instr>"    Create a process with 1-50 ';'-separated
                                       user instructions and attach. If <mem> is left
                                       out, the process gets 65536 bytes.
+                                      (65536 only runs when max-overall-mem is 65536;
+                                      otherwise give a <mem> that fits.)
   screen -r <name>                    Reattach to a live process, or print the final
                                       logs of a finished one.
   screen -ls                          CPU utilization, memory used, all processes.
@@ -97,7 +99,8 @@ Main menu (before initialize, only initialize and exit are accepted):
   report-util                         Write the screen -ls report to csopesy-log.txt.
   exit                                Quit.
 
-<mem> must be a power of 2 in [64, 65536] bytes, otherwise the console prints
+<mem> typed in screen -s / screen -c must be a power of 2 in [64, 65536] bytes
+(config.txt memory values may be as small as 2), otherwise the console prints
 "invalid memory allocation". screen -c with 0 or more than 50 instructions, or
 with an instruction it cannot parse, prints "invalid command".
 
@@ -140,7 +143,8 @@ memory size). It has P = ceil(M / mem-per-frame) pages; a per-process page
 table maps page -> frame (-1 = not resident).
   0x00 - 0x3F   Symbol-table segment (64 bytes). Variable i is the uint16 at
                 address 2*i, little-endian. Max 32 variables; further
-                declarations are ignored.
+                declarations are ignored. A process whose pages total less
+                than 64 bytes keeps as many variables as fit in its pages.
   0x40 - M-1    Free for READ/WRITE.
 A uint16 at address A uses bytes A and A+1. If A+1 >= M the access is a
 memory access violation: the process is shut down immediately, its memory is
@@ -157,7 +161,10 @@ victims; if every frame is held that way, the faulting process leaves its core
 and waits at the head of the ready queue until a frame can be obtained (so with
 a single frame only one process runs at a time). The fault is serviced and the
 instruction then completes in the same tick, so an instruction never runs
-without its pages. Because faults are handled per access, processes keep
+without its pages. A process whose memory size is larger than max-overall-mem
+can never be fully backed by physical memory, so it is never given a CPU: it
+stays READY, and if every process is like that the system shows 0% CPU
+utilization and makes no progress. Because faults are handled per access, processes keep
 working even with a single physical frame. Paging only happens while the
 process runs on a CPU core. Finished or crashed processes release all frames
 and backing-store pages.

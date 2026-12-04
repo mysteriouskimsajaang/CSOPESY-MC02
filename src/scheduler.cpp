@@ -303,11 +303,16 @@ bool Config::load(const std::string& filename, Config& out, std::string& error) 
         dest = std::stoull(raw);
         return true;
     };
+    // config.txt memory values: any power of 2 from 2 bytes (one uint16) up to 65536.
+    // The stricter [64, 65536] range still applies to the <mem> typed in screen -s / screen -c.
     auto readMemory = [&](const std::string& key, std::uint32_t& dest) -> bool {
-        if (!parseMemorySize(settings.at(key), dest)) {
-            error = "'" + key + "' must be a power of 2 in [64, 65536].";
+        const auto& raw = settings.at(key);
+        const std::uint64_t value = (numeric(raw) && raw.size() <= 6) ? std::stoull(raw) : 0;
+        if (value < 2 || value > 65536 || (value & (value - 1)) != 0) {
+            error = "'" + key + "' must be a power of 2 in [2, 65536].";
             return false;
         }
+        dest = static_cast<std::uint32_t>(value);
         return true;
     };
     Config parsed;
@@ -462,7 +467,10 @@ Scheduler::ProcessPtr Scheduler::newProcessLocked(const std::string& name, std::
     // No frames are allocated here: pages load on demand once the process runs on a core.
     byName_.emplace(process->name, process);
     createdOrder_.push_back(process);
-    ready_.push_back(process);
+    // A process whose address space is larger than all of physical memory can never be
+    // fully backed by frames, so it is never given a CPU: it stays READY forever. If every
+    // process is like this, the system makes no progress (0% CPU utilization).
+    if (memory <= config_.maxOverallMem) ready_.push_back(process);
     return process;
 }
 
@@ -640,7 +648,13 @@ bool Scheduler::slotOf(Process& process, const std::string& name, bool create, i
     created = false;
     const auto it = process.symbols.find(name);
     if (it != process.symbols.end()) { slot = it->second; return true; }
-    if (!create || process.symbols.size() >= kMaxVariables) return false; // symbol table full
+    // The symbol table is 64 bytes, or the process's whole allocation (its pages) when that
+    // is smaller, e.g. an 8-byte process in one 32-byte frame can hold 16 variables.
+    const std::uint64_t allocated = static_cast<std::uint64_t>(
+        MemoryManager::pagesFor(process.memorySize, memory_.frameBytes())) * memory_.frameBytes();
+    const std::size_t capacity = static_cast<std::size_t>(
+        std::min<std::uint64_t>(kMaxVariables, allocated / 2));
+    if (!create || process.symbols.size() >= capacity) return false; // symbol table full
     slot = static_cast<int>(process.symbols.size());
     process.symbols.emplace(name, slot);
     process.symbolOrder.push_back(name);
@@ -814,6 +828,21 @@ void Scheduler::tickLocked() {
         }
     }
     for (auto it = waitingForMemory.rbegin(); it != waitingForMemory.rend(); ++it) ready_.push_front(*it);
+    // A core that was just released (finish, sleep, quantum expiry) takes the next READY
+    // process right away, so a report typed between two ticks does not show the core as
+    // idle while work is waiting. A process with no page in memory is only placed when a
+    // free frame is left for it; otherwise it waits for the normal dispatch of the next tick.
+    std::size_t framesPromised = 0;
+    for (int core = 0; core < config_.numCpu; ++core) {
+        if (cores_[static_cast<std::size_t>(core)]) continue;
+        while (!ready_.empty() && ready_.front()->status != Status::Ready) ready_.pop_front();
+        if (ready_.empty()) break;
+        if (memory_.residentPages(*ready_.front()) == 0) {
+            if (memory_.freeFrameCount() <= framesPromised) break;
+            ++framesPromised;
+        }
+        assignCore(core);
+    }
     // Keep csopesy-backing-store.txt current (at most every 5 ticks = 100 ms).
     if (memory_.backingStoreDirty() && tick_ - lastFlushTick_ >= 5) flushBackingStoreLocked();
 }

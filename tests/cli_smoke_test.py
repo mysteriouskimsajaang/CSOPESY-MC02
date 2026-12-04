@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp)
     (folder / "config.txt").write_text(
         'num-cpu 4\nscheduler "rr"\nquantum-cycles 5\nbatch-process-freq 10\nmin-ins 30\nmax-ins 60\n'
-        'delays-per-exec 0\nmax-overall-mem 1024\nmem-per-frame 64\nmin-mem-per-proc 256\nmax-mem-per-proc 1024\n',
+        'delays-per-exec 0\nmax-overall-mem 4096\nmem-per-frame 64\nmin-mem-per-proc 256\nmax-mem-per-proc 1024\n',
         encoding="utf-8")
     child = subprocess.Popen([str(EXECUTABLE)], cwd=folder, stdin=subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,

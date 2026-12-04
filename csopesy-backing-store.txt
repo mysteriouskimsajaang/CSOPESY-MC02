@@ -1,0 +1,7 @@
+CSOPESY BACKING STORE
+CPU tick: 0
+Page size: 8 bytes
+Pages stored: 0
+Paged in: 0   Paged out: 0
+Format: address: 16 bytes in hex (all-zero rows omitted)
+===============================================

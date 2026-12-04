@@ -151,43 +151,72 @@ void testUninitializedReadAndSymbolTableLimit() {
 }
 
 void testDemandPagingWithEviction() {
+    // Two 128-byte processes (2 pages each) share 2 physical frames and alternate every
+    // tick, so their 4 pages cannot all be resident and pages must be evicted and reloaded.
     Config cfg = quietConfig();
+    cfg.algorithm = "rr"; cfg.quantumCycles = 1;
     cfg.maxOverallMem = 128; cfg.memPerFrame = 64; // only 2 physical frames
     Scheduler scheduler(cfg);
     scheduler.setBackingStorePath("test-backing-store.tmp");
-    std::vector<Instruction> program;
-    const std::uint64_t addresses[] = {0x40, 0x80, 0xC0, 0x100, 0x140};
-    for (std::size_t i = 0; i < 5; ++i)
-        program.push_back(writeMem(addresses[i], std::to_string(100 + i).c_str()));
-    program.push_back(readMem("a", 0x40));
-    program.push_back(readMem("b", 0x140));
-    scheduler.createProgramForTest("pager", program, 1024);
-    scheduler.advanceForTest(4);
+    for (int n = 0; n < 2; ++n) {
+        std::vector<Instruction> program;
+        const std::string first = std::to_string(100 + 100 * n), second = std::to_string(101 + 100 * n);
+        program.push_back(writeMem(0x40, first.c_str()));
+        program.push_back(writeMem(0x60, second.c_str()));
+        program.push_back(readMem("a", 0x40));   // touches page 1, then page 0 (symbol table)
+        program.push_back(readMem("b", 0x60));
+        scheduler.createProgramForTest(n == 0 ? "pager1" : "pager2", program, 128);
+    }
+    scheduler.advanceForTest(6);
     auto mid = scheduler.snapshot();
     assert(mid.memory.usedFrames == 2 && mid.memory.pagedOut > 0 && mid.memory.backingStorePages > 0);
-    scheduler.advanceForTest(10);
-    ProcessSnapshot snap;
-    assert(scheduler.getProcess("pager", snap) && snap.status == Status::Finished);
-    assert(snap.variables.at("a") == 100 && snap.variables.at("b") == 104); // survived eviction
+    scheduler.advanceForTest(20);
+    ProcessSnapshot one, two;
+    assert(scheduler.getProcess("pager1", one) && one.status == Status::Finished);
+    assert(scheduler.getProcess("pager2", two) && two.status == Status::Finished);
+    assert(one.variables.at("a") == 100 && one.variables.at("b") == 101); // survived eviction
+    assert(two.variables.at("a") == 200 && two.variables.at("b") == 201);
     const auto stats = scheduler.snapshot().memory;
-    assert(stats.pagedIn > 6 && stats.pagedOut > 4 && stats.usedFrames == 0 && stats.backingStorePages == 0);
+    assert(stats.pagedIn > 4 && stats.pagedOut > 2 && stats.usedFrames == 0 && stats.backingStorePages == 0);
     std::ifstream file("test-backing-store.tmp");
     assert(file.good());
+    file.close();
     std::remove("test-backing-store.tmp");
 }
 
 void testSingleFrameStillCompletes() {
+    // One physical frame shared by two 64-byte processes: every switch swaps the frame.
     Config cfg = quietConfig();
-    cfg.maxOverallMem = 64; cfg.memPerFrame = 64; // one frame: every access may fault
+    cfg.algorithm = "rr"; cfg.quantumCycles = 1;
+    cfg.maxOverallMem = 64; cfg.memPerFrame = 64;
     Scheduler scheduler(cfg);
     scheduler.setBackingStorePath("");
     std::string error;
-    assert(scheduler.createUserProcess("tiny", 512,
-        "DECLARE a 9; WRITE 0x100 a; READ b 0x100; ADD c a b; PRINT(\"c=\" + c)", error));
+    assert(scheduler.createUserProcess("tiny1", 64, "DECLARE a 9; ADD c a a; PRINT(\"c=\" + c)", error));
+    assert(scheduler.createUserProcess("tiny2", 64, "DECLARE a 4; ADD c a a; PRINT(\"c=\" + c)", error));
+    scheduler.advanceForTest(20);
+    ProcessSnapshot one, two;
+    assert(scheduler.getProcess("tiny1", one) && one.status == Status::Finished);
+    assert(scheduler.getProcess("tiny2", two) && two.status == Status::Finished);
+    assert(one.logs.back().find("c=18") != std::string::npos);
+    assert(two.logs.back().find("c=8") != std::string::npos);
+    assert(scheduler.snapshot().memory.pagedOut > 0);
+}
+
+void testTooLargeProcessNeverRuns() {
+    // A process larger than all of physical memory is never scheduled: 0% CPU, no progress.
+    Config cfg = quietConfig();
+    cfg.maxOverallMem = 256; cfg.memPerFrame = 64;
+    Scheduler scheduler(cfg);
+    scheduler.setBackingStorePath("");
+    std::string error;
+    assert(scheduler.createUserProcess("toobig", 512, "PRINT()", error));
+    assert(scheduler.createUserProcess("fits", 256, "PRINT()", error));
     scheduler.advanceForTest(10);
-    ProcessSnapshot snap;
-    assert(scheduler.getProcess("tiny", snap) && snap.status == Status::Finished);
-    assert(snap.logs.back().find("c=18") != std::string::npos);
+    ProcessSnapshot big, fits;
+    assert(scheduler.getProcess("toobig", big) && big.status == Status::Ready && big.currentInstruction == 0);
+    assert(scheduler.getProcess("fits", fits) && fits.status == Status::Finished);
+    assert(scheduler.snapshot().coresUsed == 0);
 }
 
 void testParser() {
@@ -216,7 +245,9 @@ void testSleepFreesCore() {
     scheduler.advanceForTest(1);
     ProcessSnapshot a,b;
     assert(scheduler.getProcess("sleeper", a) && a.status == Status::Sleeping);
-    assert(scheduler.snapshot().coresUsed == 0);
+    // The freed core is handed to the next READY process in the same tick.
+    assert(scheduler.snapshot().coresUsed == 1);
+    assert(scheduler.getProcess("next", b) && b.status == Status::Running);
     scheduler.advanceForTest(2);
     assert(scheduler.getProcess("next", b) && b.status == Status::Finished);
     scheduler.advanceForTest(5);
@@ -299,6 +330,7 @@ void testRandomInstructionBudget() {
 
 void testHugeInstructionCountIsLazy() {
     Config cfg = quietConfig(); cfg.minInstructions = cfg.maxInstructions = 4294967296ULL;
+    cfg.maxOverallMem = 65536;
     Scheduler scheduler(cfg);
     scheduler.setBackingStorePath("");
     std::string err;
@@ -318,6 +350,7 @@ int main() {
     testUninitializedReadAndSymbolTableLimit();
     testDemandPagingWithEviction();
     testSingleFrameStillCompletes();
+    testTooLargeProcessNeverRuns();
     testParser();
     testSleepFreesCore();
     testRoundRobinPreemption();
